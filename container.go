@@ -76,6 +76,7 @@ func createContainer(t *testing.T, ctx context.Context, d *dockerClient, image s
 	id, err := d.create(ctx, platform, createBody{
 		Image:       image,
 		Env:         cfg.env,
+		Cmd:         cfg.cmd,
 		HostConfig:  hostConfig{PortBindings: bindings},
 		Healthcheck: hc,
 	})

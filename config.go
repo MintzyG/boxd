@@ -10,6 +10,7 @@ import (
 type config struct {
 	image        string
 	env          []string
+	cmd          []string
 	ports        []portConfig
 	waitStrat    WaitStrategy
 	logMode      *LogMode

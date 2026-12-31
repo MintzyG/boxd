@@ -58,6 +58,7 @@ See [`examples/postgres`](examples/postgres) for a full example with `ConnStr()`
 | `WithNoCache()`                       | Disable Docker layer cache. Pass as a `BuildOption` to `WithDockerfile`.                                                     |
 | `WithBuildLogs()`                     | Stream Docker build output to `t.Log`. Pass as a `BuildOption` to `WithDockerfile`.                                          |
 | `WithEnv(k, v)`                       | Set an environment variable.                                                                                                 |
+| `WithCmd(args...)`                    | Set the arguments passed to the image's entrypoint, replacing its default `CMD`.                                             |
 | `WithPort(port)`                      | Expose a port (`"5432"` or `"5432/udp"`). Bare numbers default to TCP. Port is mapped but not waited on.                     |
 | `WithPortTimeout(port, timeout)`      | Like `WithPort`, but blocks until the port accepts TCP connections or the timeout expires.                                   |
 | `WithHealthCheck(HealthCheck{...})`   | Attach a Docker healthcheck.                                                                                                 |

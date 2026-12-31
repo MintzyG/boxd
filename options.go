@@ -16,6 +16,11 @@ func WithEnv(k, v string) Option {
 	return func(c *config) { c.env = append(c.env, k+"="+v) }
 }
 
+// WithCmd sets the arguments passed to the image's entrypoint, replacing its default CMD.
+func WithCmd(args ...string) Option {
+	return func(c *config) { c.cmd = args }
+}
+
 // WithHealthCheck attaches a Docker healthcheck to the container.
 // Use with WaitForHealthy to block until the container reports healthy.
 func WithHealthCheck(hc HealthCheck) Option {
