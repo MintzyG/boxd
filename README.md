@@ -36,6 +36,8 @@ if err != nil {
 defer c.Remove(context.Background())
 ```
 
+If Docker can't be reached, `errors.Is(err, boxd.ErrNoDocker)` is true, so you can skip the test instead of failing it.
+
 ## Extending boxd
 
 boxd is designed to be wrapped. If your tests use the same service repeatedly, build a typed helper around it:
