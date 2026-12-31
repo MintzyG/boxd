@@ -117,6 +117,7 @@ func newCreateBody(d *dockerClient, image string, cfg *config) createBody {
 		Image:       image,
 		Env:         cfg.env,
 		Cmd:         cfg.cmd,
+		Labels:      map[string]string{"boxd": ""},
 		HostConfig:  hostConfig{PortBindings: bindings, Tmpfs: cfg.tmpfs},
 		Healthcheck: hc,
 	}

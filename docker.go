@@ -25,11 +25,12 @@ type dockerClient struct {
 }
 
 type createBody struct {
-	Image       string       `json:"Image"`
-	Env         []string     `json:"Env,omitempty"`
-	Cmd         []string     `json:"Cmd,omitempty"`
-	HostConfig  hostConfig   `json:"HostConfig"`
-	Healthcheck *healthCheck `json:"Healthcheck,omitempty"`
+	Image       string            `json:"Image"`
+	Env         []string          `json:"Env,omitempty"`
+	Cmd         []string          `json:"Cmd,omitempty"`
+	Labels      map[string]string `json:"Labels"`
+	HostConfig  hostConfig        `json:"HostConfig"`
+	Healthcheck *healthCheck      `json:"Healthcheck,omitempty"`
 }
 
 type healthCheck struct {

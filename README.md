@@ -38,6 +38,13 @@ defer c.Remove(context.Background())
 
 If Docker can't be reached, `errors.Is(err, boxd.ErrNoDocker)` is true, so you can skip the test instead of failing it. If your user isn't allowed to use it, the error is `boxd.ErrNoPermission` instead.
 
+A test stopped by Ctrl+C or a timeout can't remove its container. To remove everything boxd left behind, `WithReuse` containers included:
+
+```
+docker rm -fv $(docker ps -aq --filter label=boxd)
+docker image prune -af --filter label=boxd
+```
+
 ## Extending boxd
 
 boxd is designed to be wrapped. If your tests use the same service repeatedly, build a typed helper around it:
