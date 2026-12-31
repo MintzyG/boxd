@@ -2,6 +2,8 @@ package boxd
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"testing"
 )
@@ -16,6 +18,19 @@ type Container struct {
 	// Ports maps container ports (e.g. "5432/tcp") to their host-side port numbers.
 	Ports map[string]string
 	d     *dockerClient
+	// builtImage is the image WithDockerfile built, removed with the container.
+	builtImage string
+}
+
+func (c *Container) remove(ctx context.Context) error {
+	var err error
+	if c.ID != "" {
+		err = c.d.remove(ctx, c.ID)
+	}
+	if c.builtImage != "" {
+		err = errors.Join(err, c.d.removeImage(ctx, c.builtImage))
+	}
+	return err
 }
 
 // Inspect returns the current runtime state of the container.
@@ -54,12 +69,12 @@ func (c *Container) MustPort(t *testing.T, port string) string {
 	return p
 }
 
-func createContainer(t *testing.T, ctx context.Context, d *dockerClient, image string, cfg *config, platform string) string {
-	t.Helper()
-
+// createContainer creates and starts a container. It returns the ID of one that
+// was created but didn't start too, for the caller to remove.
+func createContainer(t testLogger, ctx context.Context, d *dockerClient, image string, cfg *config, platform string) (string, error) {
 	if cfg.build == nil {
 		if err := d.pull(ctx, image); err != nil {
-			t.Fatal("pull failed:", err)
+			return "", fmt.Errorf("pull failed: %w", err)
 		}
 		cfg.ilog(t, "boxd: pulled", image)
 	}
@@ -85,24 +100,22 @@ func createContainer(t *testing.T, ctx context.Context, d *dockerClient, image s
 		Healthcheck: hc,
 	})
 	if err != nil {
-		t.Fatal(err)
+		return "", err
 	}
 	cfg.ilog(t, "boxd: created", id)
 
 	if err = d.start(ctx, id); err != nil {
-		t.Fatal(err)
+		return id, err
 	}
 	cfg.ilog(t, "boxd: started", id)
 
-	return id
+	return id, nil
 }
 
-func inspectContainer(t *testing.T, ctx context.Context, d *dockerClient, id string) *Container {
-	t.Helper()
-
+func inspectContainer(ctx context.Context, d *dockerClient, id string) (map[string]string, error) {
 	info, err := d.inspect(ctx, id)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 
 	ports := map[string]string{}
@@ -111,6 +124,5 @@ func inspectContainer(t *testing.T, ctx context.Context, d *dockerClient, id str
 			ports[port] = bindings[0].HostPort
 		}
 	}
-
-	return &Container{ID: id, Host: d.host, Ports: ports, d: d}
+	return ports, nil
 }

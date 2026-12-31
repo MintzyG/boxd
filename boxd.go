@@ -2,6 +2,8 @@ package boxd
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -10,18 +12,33 @@ import (
 // Requires exactly one of WithImage or WithDockerfile.
 func Run(t *testing.T, opts ...Option) *Container {
 	t.Helper()
-	ctx := context.Background()
-
 	cfg := &config{}
 	for _, o := range opts {
 		o(cfg)
 	}
 
+	c, err := start(context.Background(), t, cfg, func(c *Container) {
+		logLabel := cfg.image
+		if cfg.build != nil {
+			logLabel = cfg.build.label()
+		}
+		startLogs(t, c.d, c.ID, logLabel, cfg.logMode)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.remove(context.Background()) })
+	return c
+}
+
+// start calls started before it waits for readiness, so that the logs of a
+// container that never gets ready are kept. On error it leaves nothing behind.
+func start(ctx context.Context, t testLogger, cfg *config, started func(*Container)) (*Container, error) {
 	if cfg.image != "" && cfg.build != nil {
-		t.Fatal("boxd: WithImage and WithDockerfile are mutually exclusive")
+		return nil, errors.New("boxd: WithImage and WithDockerfile are mutually exclusive")
 	}
 	if cfg.image == "" && cfg.build == nil {
-		t.Fatal("boxd: one of WithImage or WithDockerfile is required")
+		return nil, errors.New("boxd: one of WithImage or WithDockerfile is required")
 	}
 
 	d := newDockerClient()
@@ -33,53 +50,56 @@ func Run(t *testing.T, opts ...Option) *Container {
 
 	cfg.ilog(t, "boxd: platform", platform)
 
+	c := &Container{Host: d.host, d: d}
 	image := cfg.image
 	if cfg.build != nil {
 		cfg.ilog(t, "boxd: building from", cfg.build.label())
 		built, err := buildImage(t, ctx, d, cfg.build, platform)
 		if err != nil {
-			t.Fatal("build failed:", err)
+			return nil, fmt.Errorf("build failed: %w", err)
 		}
 		image = built
+		c.builtImage = built
 		cfg.ilog(t, "boxd: built image", image)
 	} else {
 		cfg.ilog(t, "boxd: pulling", image)
 	}
 
-	id := createContainer(t, ctx, d, image, cfg, platform)
-	cfg.ilog(t, "boxd: container id", id)
-	c := inspectContainer(t, ctx, d, id)
+	err := c.launch(ctx, t, image, cfg, platform, started)
+	if err != nil {
+		_ = c.remove(context.WithoutCancel(ctx))
+		return nil, err
+	}
+	return c, nil
+}
+
+func (c *Container) launch(ctx context.Context, t testLogger, image string, cfg *config, platform string, started func(*Container)) error {
+	var err error
+	c.ID, err = createContainer(t, ctx, c.d, image, cfg, platform)
+	if err != nil {
+		return err
+	}
+	cfg.ilog(t, "boxd: container id", c.ID)
+	c.Ports, err = inspectContainer(ctx, c.d, c.ID)
+	if err != nil {
+		return err
+	}
 	cfg.ilog(t, "boxd: host", c.Host, "ports", c.Ports)
 
-	logLabel := image
-	if cfg.build != nil {
-		logLabel = cfg.build.label()
-	}
-	startLogs(t, d, id, logLabel, cfg.logMode)
+	started(c)
 
 	for _, pc := range cfg.ports {
 		cfg.ilog(t, "boxd: waiting for port", pc.port)
 		if err := waitForPort(c, pc); err != nil {
-			_ = d.remove(ctx, id)
-			t.Fatalf("port %s never opened: %v", pc.port, err)
+			return fmt.Errorf("port %s never opened: %w", pc.port, err)
 		}
 	}
 
 	if cfg.waitStrat != nil {
 		cfg.ilog(t, "boxd: running wait strategy", cfg.waitStrat)
 		if err := cfg.waitStrat.Wait(ctx, c); err != nil {
-			_ = d.remove(ctx, id)
-			t.Fatal("wait failed:", err)
+			return fmt.Errorf("wait failed: %w", err)
 		}
 	}
-
-	t.Cleanup(func() {
-		ctx := context.Background()
-		_ = d.remove(ctx, id)
-		if cfg.build != nil {
-			_ = d.removeImage(ctx, image)
-		}
-	})
-
-	return c
+	return nil
 }
