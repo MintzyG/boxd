@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -255,6 +256,9 @@ func (d *dockerClient) logs(ctx context.Context, id string) (io.ReadCloser, erro
 
 func (d *dockerClient) build(ctx context.Context, tar io.Reader, dockerfile string, noCache bool, logOutput bool, platform string, t testLogger) (string, error) {
 	path := "/build?dockerfile=" + dockerfile + "&rm=true&platform=" + platform
+	// The label makes it an image of boxd's own, even if you built the same
+	// Dockerfile yourself, so that removing it never removes yours.
+	path += "&labels=" + url.QueryEscape(`{"boxd":""}`)
 	if noCache {
 		path += "&nocache=1"
 	}
