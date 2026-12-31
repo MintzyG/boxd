@@ -64,9 +64,13 @@ func createContainer(t *testing.T, ctx context.Context, d *dockerClient, image s
 		cfg.ilog(t, "boxd: pulled", image)
 	}
 
+	hostIP := "127.0.0.1"
+	if d.host != "localhost" {
+		hostIP = "0.0.0.0" // a remote daemon: its loopback is out of our reach
+	}
 	bindings := map[string][]portBinding{}
 	for _, pc := range cfg.ports {
-		bindings[pc.port] = []portBinding{{HostIP: "0.0.0.0", HostPort: ""}}
+		bindings[pc.port] = []portBinding{{HostIP: hostIP, HostPort: ""}}
 	}
 
 	var hc *healthCheck
