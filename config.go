@@ -11,6 +11,7 @@ type config struct {
 	image        string
 	env          []string
 	cmd          []string
+	tmpfs        map[string]string
 	ports        []portConfig
 	waitStrat    WaitStrategy
 	logMode      *LogMode

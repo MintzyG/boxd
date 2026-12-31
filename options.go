@@ -21,6 +21,17 @@ func WithCmd(args ...string) Option {
 	return func(c *config) { c.cmd = args }
 }
 
+// WithTmpfs keeps a directory of the container in memory. It's empty every time
+// the container starts.
+func WithTmpfs(path string) Option {
+	return func(c *config) {
+		if c.tmpfs == nil {
+			c.tmpfs = map[string]string{}
+		}
+		c.tmpfs[path] = "" // no mount options
+	}
+}
+
 // WithHealthCheck attaches a Docker healthcheck to the container.
 // Use with WaitForHealthy to block until the container reports healthy.
 func WithHealthCheck(hc HealthCheck) Option {

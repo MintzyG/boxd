@@ -116,7 +116,7 @@ func newCreateBody(d *dockerClient, image string, cfg *config) createBody {
 		Image:       image,
 		Env:         cfg.env,
 		Cmd:         cfg.cmd,
-		HostConfig:  hostConfig{PortBindings: bindings},
+		HostConfig:  hostConfig{PortBindings: bindings, Tmpfs: cfg.tmpfs},
 		Healthcheck: hc,
 	}
 }

@@ -49,6 +49,7 @@ func newHealthCheck(hc HealthCheck) *healthCheck {
 
 type hostConfig struct {
 	PortBindings map[string][]portBinding `json:"PortBindings"`
+	Tmpfs        map[string]string        `json:"Tmpfs,omitempty"`
 }
 
 type portBinding struct {
