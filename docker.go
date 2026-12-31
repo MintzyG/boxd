@@ -181,12 +181,11 @@ func (d *dockerClient) hasImage(ctx context.Context, image string) bool {
 }
 
 func (d *dockerClient) pull(ctx context.Context, image string) error {
-	name, tag, _ := strings.Cut(image, ":")
-	path := "/images/create?fromImage=" + name
-	if tag != "" {
-		path += "&tag=" + tag
+	name := image[strings.LastIndex(image, "/")+1:] // the registry before it can have a port
+	if !strings.ContainsAny(name, ":@") {
+		image += ":latest" // without a tag, Docker's API pulls all of them
 	}
-	resp, err := d.do(ctx, http.MethodPost, path, nil)
+	resp, err := d.do(ctx, http.MethodPost, "/images/create?fromImage="+url.QueryEscape(image), nil)
 	if err != nil {
 		return err
 	}
