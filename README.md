@@ -26,6 +26,16 @@ func TestMyService(t *testing.T) {
 
 `Run` pulls the image, starts the container, waits for the port, and registers cleanup, all in one call.
 
+Without a `*testing.T`, or to share one container between tests, use `Start` and remove it yourself:
+
+```go
+c, err := boxd.Start(ctx, boxd.WithImage("redis:7-alpine"), boxd.WithPort("6379"))
+if err != nil {
+    return err
+}
+defer c.Remove(context.Background())
+```
+
 ## Extending boxd
 
 boxd is designed to be wrapped. If your tests use the same service repeatedly, build a typed helper around it:
@@ -73,6 +83,7 @@ See [`examples/postgres`](examples/postgres) for a full example with `ConnStr()`
 |-------------------------|--------------------------------------------------------------------------------------------------------------------|
 | `Port(port)`            | Returns the host-side port mapped to the given container port. Returns `""` if not mapped.                         |
 | `MustPort(t, port)`     | Like `Port`, but calls `t.Fatal` if the port is not mapped.                                                        |
+| `Remove(ctx)`           | Kills and removes the container. Only needed after `Start`, `Run` does it when the test ends.                      |
 | `Inspect(ctx)`          | Returns `ContainerState` with `Status` and `Health` fields. Use in custom `WaitStrategy` implementations.          |
 | `Logs(ctx)`             | Returns a log stream (`io.ReadCloser`). Use in custom `WaitStrategy` implementations (e.g. wait for a log line).   |
 | `ScanLines(rc, fn)`     | Reads Docker's multiplexed log stream, calling `fn(line) bool` per line. Return `false` from `fn` to stop early.   |

@@ -9,7 +9,7 @@ import (
 )
 
 // Container holds the runtime details of a started container.
-// It is returned by Run and is valid for the lifetime of the test.
+// From Run it is valid until the test ends, from Start until Remove.
 type Container struct {
 	// ID is the Docker container ID.
 	ID string
@@ -22,7 +22,9 @@ type Container struct {
 	builtImage string
 }
 
-func (c *Container) remove(ctx context.Context) error {
+// Remove kills and removes the container, and the image if WithDockerfile built it.
+// Only needed after Start: Run does it when the test ends.
+func (c *Container) Remove(ctx context.Context) error {
 	var err error
 	if c.ID != "" {
 		err = c.d.remove(ctx, c.ID)

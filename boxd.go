@@ -27,9 +27,25 @@ func Run(t *testing.T, opts ...Option) *Container {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = c.remove(context.Background()) })
+	t.Cleanup(func() { _ = c.Remove(context.Background()) })
 	return c
 }
+
+// Start is Run without a test: the container lives until Remove is called.
+// ctx bounds the start, not the container's life. If Start fails, it leaves
+// nothing behind. The log options have no effect, use Container.Logs instead.
+func Start(ctx context.Context, opts ...Option) (*Container, error) {
+	cfg := &config{}
+	for _, o := range opts {
+		o(cfg)
+	}
+	return start(ctx, discard{}, cfg, func(*Container) {})
+}
+
+// discard is the logger when there is no test to log to.
+type discard struct{}
+
+func (discard) Log(...any) {}
 
 // start calls started before it waits for readiness, so that the logs of a
 // container that never gets ready are kept. On error it leaves nothing behind.
@@ -67,7 +83,7 @@ func start(ctx context.Context, t testLogger, cfg *config, started func(*Contain
 
 	err := c.launch(ctx, t, image, cfg, platform, started)
 	if err != nil {
-		_ = c.remove(context.WithoutCancel(ctx))
+		_ = c.Remove(context.WithoutCancel(ctx))
 		return nil, err
 	}
 	return c, nil
@@ -90,7 +106,7 @@ func (c *Container) launch(ctx context.Context, t testLogger, image string, cfg 
 
 	for _, pc := range cfg.ports {
 		cfg.ilog(t, "boxd: waiting for port", pc.port)
-		if err := waitForPort(c, pc); err != nil {
+		if err := waitForPort(ctx, c, pc); err != nil {
 			return fmt.Errorf("port %s never opened: %w", pc.port, err)
 		}
 	}

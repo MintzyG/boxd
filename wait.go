@@ -26,7 +26,7 @@ func WithWait(w WaitStrategy) Option {
 	return func(c *config) { c.waitStrat = w }
 }
 
-func waitForPort(c *Container, pc portConfig) error {
+func waitForPort(ctx context.Context, c *Container, pc portConfig) error {
 	if pc.timeout == 0 {
 		return nil
 	}
@@ -35,7 +35,7 @@ func waitForPort(c *Container, pc portConfig) error {
 		return fmt.Errorf("boxd: port %s not mapped", pc.port)
 	}
 	deadline := time.Now().Add(pc.timeout)
-	for time.Now().Before(deadline) {
+	for ctx.Err() == nil && time.Now().Before(deadline) {
 		conn, err := net.DialTimeout("tcp", c.Host+":"+hostPort, time.Second)
 		if err == nil {
 			_ = conn.Close()
