@@ -36,7 +36,7 @@ if err != nil {
 defer c.Remove(context.Background())
 ```
 
-If Docker can't be reached, `errors.Is(err, boxd.ErrNoDocker)` is true, so you can skip the test instead of failing it.
+If Docker can't be reached, `errors.Is(err, boxd.ErrNoDocker)` is true, so you can skip the test instead of failing it. If your user isn't allowed to use it, the error is `boxd.ErrNoPermission` instead.
 
 ## Extending boxd
 

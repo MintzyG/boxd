@@ -112,8 +112,11 @@ func newDockerClient() *dockerClient {
 	}
 }
 
-// ErrNoDocker is wrapped by the error of a Start that couldn't reach Docker.
-var ErrNoDocker = errors.New("boxd: can't reach Docker")
+// Start's error wraps one of these when it couldn't connect to Docker.
+var (
+	ErrNoDocker     = errors.New("boxd: can't reach Docker")
+	ErrNoPermission = errors.New("boxd: no permission to use Docker")
+)
 
 // statusError is an error Docker answered with.
 type statusError struct {
@@ -136,6 +139,9 @@ func (d *dockerClient) doRaw(ctx context.Context, method, path, contentType stri
 	}
 	resp, err := d.http.Do(req)
 	if e, ok := errors.AsType[*net.OpError](err); ok && e.Op == "dial" {
+		if errors.Is(err, os.ErrPermission) {
+			return nil, fmt.Errorf("%w: %w", ErrNoPermission, err)
+		}
 		return nil, fmt.Errorf("%w: %w", ErrNoDocker, err)
 	}
 	if err != nil {
