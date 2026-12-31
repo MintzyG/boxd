@@ -53,3 +53,14 @@ func WithPlatform(platform string) Option {
 func WithInternalLogs() Option {
 	return func(c *config) { c.internalLogs = true }
 }
+
+// WithReuse makes Start reuse the container that was started with the same
+// options, by this process or another, and leaves it running for the next one.
+// Different options get another container, and so does a different tag: use one
+// to keep apart containers that are configured the same.
+//
+// The container is called boxd-<hash>. It stays until Remove, which removes it
+// for everyone. Run doesn't accept WithReuse, since it removes its container.
+func WithReuse(tag ...string) Option {
+	return func(c *config) { c.reuse, c.reuseTag = true, tag }
+}

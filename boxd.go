@@ -16,6 +16,9 @@ func Run(t *testing.T, opts ...Option) *Container {
 	for _, o := range opts {
 		o(cfg)
 	}
+	if cfg.reuse {
+		t.Fatal("boxd: WithReuse only works with Start")
+	}
 
 	c, err := start(context.Background(), t, cfg, func(c *Container) {
 		logLabel := cfg.image
@@ -83,15 +86,22 @@ func start(ctx context.Context, t testLogger, cfg *config, started func(*Contain
 
 	err := c.launch(ctx, t, image, cfg, platform, started)
 	if err != nil {
-		_ = c.Remove(context.WithoutCancel(ctx))
+		if !cfg.reuse { // others may be using a reused one
+			_ = c.Remove(context.WithoutCancel(ctx))
+		}
 		return nil, err
 	}
 	return c, nil
 }
 
 func (c *Container) launch(ctx context.Context, t testLogger, image string, cfg *config, platform string, started func(*Container)) error {
+	body := newCreateBody(c.d, image, cfg)
 	var err error
-	c.ID, err = createContainer(t, ctx, c.d, image, cfg, platform)
+	if cfg.reuse {
+		c.ID, err = reuseContainer(t, ctx, c.d, body, cfg, platform)
+	} else {
+		c.ID, err = createContainer(t, ctx, c.d, "", body, cfg, platform)
+	}
 	if err != nil {
 		return err
 	}

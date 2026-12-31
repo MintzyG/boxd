@@ -18,6 +18,8 @@ type config struct {
 	build        *buildConfig
 	platform     string
 	internalLogs bool
+	reuse        bool
+	reuseTag     []string
 }
 
 func (c *config) ilog(t testLogger, args ...any) {

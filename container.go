@@ -2,10 +2,13 @@ package boxd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"testing"
+	"time"
 )
 
 // Container holds the runtime details of a started container.
@@ -73,14 +76,29 @@ func (c *Container) MustPort(t *testing.T, port string) string {
 
 // createContainer creates and starts a container. It returns the ID of one that
 // was created but didn't start too, for the caller to remove.
-func createContainer(t testLogger, ctx context.Context, d *dockerClient, image string, cfg *config, platform string) (string, error) {
+func createContainer(t testLogger, ctx context.Context, d *dockerClient, name string, body createBody, cfg *config, platform string) (string, error) {
 	if cfg.build == nil {
-		if err := d.pull(ctx, image); err != nil {
+		if err := d.pull(ctx, body.Image); err != nil {
 			return "", fmt.Errorf("pull failed: %w", err)
 		}
-		cfg.ilog(t, "boxd: pulled", image)
+		cfg.ilog(t, "boxd: pulled", body.Image)
 	}
 
+	id, err := d.create(ctx, platform, name, body)
+	if err != nil {
+		return "", err
+	}
+	cfg.ilog(t, "boxd: created", id)
+
+	if err = d.start(ctx, id); err != nil {
+		return id, err
+	}
+	cfg.ilog(t, "boxd: started", id)
+
+	return id, nil
+}
+
+func newCreateBody(d *dockerClient, image string, cfg *config) createBody {
 	hostIP := "127.0.0.1"
 	if d.host != "localhost" {
 		hostIP = "0.0.0.0" // a remote daemon: its loopback is out of our reach
@@ -94,24 +112,43 @@ func createContainer(t testLogger, ctx context.Context, d *dockerClient, image s
 	if cfg.healthCheck != nil {
 		hc = newHealthCheck(*cfg.healthCheck)
 	}
-	id, err := d.create(ctx, platform, createBody{
+	return createBody{
 		Image:       image,
 		Env:         cfg.env,
 		Cmd:         cfg.cmd,
 		HostConfig:  hostConfig{PortBindings: bindings},
 		Healthcheck: hc,
-	})
+	}
+}
+
+// reuseContainer returns the container whose name is the hash of these options,
+// creating or starting it if needed. Docker lets one process create a name and
+// answers the others with a conflict, so they look again and find it.
+func reuseContainer(t testLogger, ctx context.Context, d *dockerClient, body createBody, cfg *config, platform string) (string, error) {
+	options, err := json.Marshal([]any{body, platform, cfg.reuseTag})
 	if err != nil {
 		return "", err
 	}
-	cfg.ilog(t, "boxd: created", id)
+	name := fmt.Sprintf("boxd-%.6x", sha256.Sum256(options))
 
-	if err = d.start(ctx, id); err != nil {
-		return id, err
+	var id string
+	for range 100 {
+		var info inspectResponse
+		info, err = d.inspect(ctx, name)
+		id = info.ID
+		switch {
+		case isStatus(err, 404):
+			id, err = createContainer(t, ctx, d, name, body, cfg, platform)
+		case err == nil && info.State.Status != "running":
+			err = d.start(ctx, id)
+		}
+		// 404 with an ID: somebody removed it before it started
+		if !isStatus(err, 409) && (id == "" || !isStatus(err, 404)) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	cfg.ilog(t, "boxd: started", id)
-
-	return id, nil
+	return id, err
 }
 
 func inspectContainer(ctx context.Context, d *dockerClient, id string) (map[string]string, error) {

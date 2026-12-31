@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -60,6 +61,7 @@ type createResponse struct {
 }
 
 type inspectResponse struct {
+	ID    string `json:"Id"`
 	State struct {
 		Status string `json:"Status"`
 		Health struct {
@@ -110,6 +112,17 @@ func newDockerClient() *dockerClient {
 	}
 }
 
+// statusError is an error Docker answered with.
+type statusError struct {
+	error
+	status int
+}
+
+func isStatus(err error, status int) bool {
+	e, ok := errors.AsType[statusError](err)
+	return ok && e.status == status
+}
+
 func (d *dockerClient) doRaw(ctx context.Context, method, path, contentType string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, d.baseURL+path, body)
 	if err != nil {
@@ -125,7 +138,7 @@ func (d *dockerClient) doRaw(ctx context.Context, method, path, contentType stri
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("boxd: %s %s -> %d: %s", method, path, resp.StatusCode, b)
+		return nil, statusError{fmt.Errorf("boxd: %s %s -> %d: %s", method, path, resp.StatusCode, b), resp.StatusCode}
 	}
 	return resp, nil
 }
@@ -158,8 +171,8 @@ func (d *dockerClient) pull(ctx context.Context, image string) error {
 	return resp.Body.Close()
 }
 
-func (d *dockerClient) create(ctx context.Context, platform string, body createBody) (string, error) {
-	resp, err := d.do(ctx, http.MethodPost, "/containers/create?platform="+platform, body)
+func (d *dockerClient) create(ctx context.Context, platform, name string, body createBody) (string, error) {
+	resp, err := d.do(ctx, http.MethodPost, "/containers/create?platform="+platform+"&name="+name, body)
 	if err != nil {
 		return "", err
 	}
