@@ -170,6 +170,15 @@ func (d *dockerClient) do(ctx context.Context, method, path string, body any) (*
 	return d.doRaw(ctx, method, path, ct, r)
 }
 
+func (d *dockerClient) hasImage(ctx context.Context, image string) bool {
+	resp, err := d.do(ctx, http.MethodGet, "/images/"+image+"/json", nil)
+	if err != nil {
+		return false // if it's not just missing, the pull fails too and says why
+	}
+	_ = resp.Body.Close()
+	return true
+}
+
 func (d *dockerClient) pull(ctx context.Context, image string) error {
 	name, tag, _ := strings.Cut(image, ":")
 	path := "/images/create?fromImage=" + name

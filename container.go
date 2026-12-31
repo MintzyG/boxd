@@ -77,7 +77,8 @@ func (c *Container) MustPort(t *testing.T, port string) string {
 // createContainer creates and starts a container. It returns the ID of one that
 // was created but didn't start too, for the caller to remove.
 func createContainer(t testLogger, ctx context.Context, d *dockerClient, name string, body createBody, cfg *config, platform string) (string, error) {
-	if cfg.build == nil {
+	if cfg.build == nil && (cfg.alwaysPull || !d.hasImage(ctx, body.Image)) {
+		cfg.ilog(t, "boxd: pulling", body.Image)
 		if err := d.pull(ctx, body.Image); err != nil {
 			return "", fmt.Errorf("pull failed: %w", err)
 		}

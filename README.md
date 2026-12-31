@@ -24,7 +24,7 @@ func TestMyService(t *testing.T) {
 }
 ```
 
-`Run` pulls the image, starts the container, waits for the port, and registers cleanup, all in one call.
+`Run` pulls the image if needed, starts the container, waits for the port, and registers cleanup, all in one call.
 
 Without a `*testing.T`, or to share one container between tests, use `Start` and remove it yourself:
 
@@ -64,7 +64,7 @@ See [`examples/postgres`](examples/postgres) for a full example with `ConnStr()`
 
 | Option                                | Description                                                                                                                  |
 |---------------------------------------|------------------------------------------------------------------------------------------------------------------------------|
-| `WithImage(image)`                    | Pull and run an image. Mutually exclusive with `WithDockerfile`.                                                             |
+| `WithImage(image, alwaysPull...)`     | Run an image, pulled if it's missing, or always with `true`. Mutually exclusive with `WithDockerfile`.                       |
 | `WithDockerfile(ctx, ...BuildOption)` | Build from a local Dockerfile and run it. Accepts `WithDockerfileName`, `WithNoCache`, and `WithBuildLogs` as build options. |
 | `WithDockerfileName(name)`            | Override the Dockerfile name (default `"Dockerfile"`). Pass as a `BuildOption` to `WithDockerfile`.                          |
 | `WithNoCache()`                       | Disable Docker layer cache. Pass as a `BuildOption` to `WithDockerfile`.                                                     |

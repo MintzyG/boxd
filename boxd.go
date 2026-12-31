@@ -80,8 +80,6 @@ func start(ctx context.Context, t testLogger, cfg *config, started func(*Contain
 		image = built
 		c.builtImage = built
 		cfg.ilog(t, "boxd: built image", image)
-	} else {
-		cfg.ilog(t, "boxd: pulling", image)
 	}
 
 	err := c.launch(ctx, t, image, cfg, platform, started)

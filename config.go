@@ -9,6 +9,7 @@ import (
 
 type config struct {
 	image        string
+	alwaysPull   bool
 	env          []string
 	cmd          []string
 	tmpfs        map[string]string

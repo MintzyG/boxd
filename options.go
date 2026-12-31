@@ -5,10 +5,14 @@ import "time"
 // Option configures a container before it is started.
 type Option func(*config)
 
-// WithImage sets the Docker image to pull and run.
+// WithImage sets the Docker image to run. It's pulled only if it isn't on the
+// machine yet. Pass true for alwaysPull to update a tag that moves, like latest.
 // Mutually exclusive with WithDockerfile.
-func WithImage(image string) Option {
-	return func(c *config) { c.image = image }
+func WithImage(image string, alwaysPull ...bool) Option {
+	return func(c *config) {
+		c.image = image
+		c.alwaysPull = len(alwaysPull) > 0 && alwaysPull[0]
+	}
 }
 
 // WithEnv sets an environment variable on the container.
