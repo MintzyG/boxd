@@ -35,7 +35,7 @@ func Run(t *testing.T, opts ...boxd.Option) *PostgresContainer {
 		boxd.WithEnv("POSTGRES_PASSWORD", defaultPassword),
 		boxd.WithEnv("POSTGRES_DB", defaultDB),
 		boxd.WithHealthCheck(boxd.HealthCheck{
-			Test:     []string{"CMD-SHELL", "pg_isready -U " + defaultUser},
+			Test:     []string{"CMD-SHELL", "pg_isready -h 127.0.0.1 -U " + defaultUser},
 			Interval: 2 * time.Second,
 			Timeout:  1 * time.Second,
 			Retries:  5,

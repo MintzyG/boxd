@@ -5,15 +5,35 @@ import "time"
 // Option configures a container before it is started.
 type Option func(*config)
 
-// WithImage sets the Docker image to pull and run.
+// WithImage sets the Docker image to run. It's pulled only if it isn't on the
+// machine yet. Pass true for alwaysPull to update a tag that moves, like latest.
 // Mutually exclusive with WithDockerfile.
-func WithImage(image string) Option {
-	return func(c *config) { c.image = image }
+func WithImage(image string, alwaysPull ...bool) Option {
+	return func(c *config) {
+		c.image = image
+		c.alwaysPull = len(alwaysPull) > 0 && alwaysPull[0]
+	}
 }
 
 // WithEnv sets an environment variable on the container.
 func WithEnv(k, v string) Option {
 	return func(c *config) { c.env = append(c.env, k+"="+v) }
+}
+
+// WithCmd sets the arguments passed to the image's entrypoint, replacing its default CMD.
+func WithCmd(args ...string) Option {
+	return func(c *config) { c.cmd = args }
+}
+
+// WithTmpfs keeps a directory of the container in memory. It's empty every time
+// the container starts.
+func WithTmpfs(path string) Option {
+	return func(c *config) {
+		if c.tmpfs == nil {
+			c.tmpfs = map[string]string{}
+		}
+		c.tmpfs[path] = "" // no mount options
+	}
 }
 
 // WithHealthCheck attaches a Docker healthcheck to the container.
@@ -47,4 +67,16 @@ func WithPlatform(platform string) Option {
 // WithInternalLogs enables boxd's own debug logging (platform, pull, create, start, inspect steps).
 func WithInternalLogs() Option {
 	return func(c *config) { c.internalLogs = true }
+}
+
+// WithReuse makes Start reuse the container that was started with the same
+// options, by this process or another, and leaves it running for the next one.
+// Different options get another container, and so does a different tag: use one
+// to keep apart containers that are configured the same.
+//
+// The container is called boxd-<hash>. It stays until Remove, which removes it
+// for everyone. Run doesn't accept WithReuse, since it removes its container,
+// and WithDockerfile isn't supported with it yet.
+func WithReuse(tag ...string) Option {
+	return func(c *config) { c.reuse, c.reuseTag = true, tag }
 }

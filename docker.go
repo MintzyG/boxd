@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -23,10 +25,12 @@ type dockerClient struct {
 }
 
 type createBody struct {
-	Image       string       `json:"Image"`
-	Env         []string     `json:"Env,omitempty"`
-	HostConfig  hostConfig   `json:"HostConfig"`
-	Healthcheck *healthCheck `json:"Healthcheck,omitempty"`
+	Image       string            `json:"Image"`
+	Env         []string          `json:"Env,omitempty"`
+	Cmd         []string          `json:"Cmd,omitempty"`
+	Labels      map[string]string `json:"Labels"`
+	HostConfig  hostConfig        `json:"HostConfig"`
+	Healthcheck *healthCheck      `json:"Healthcheck,omitempty"`
 }
 
 type healthCheck struct {
@@ -47,6 +51,7 @@ func newHealthCheck(hc HealthCheck) *healthCheck {
 
 type hostConfig struct {
 	PortBindings map[string][]portBinding `json:"PortBindings"`
+	Tmpfs        map[string]string        `json:"Tmpfs,omitempty"`
 }
 
 type portBinding struct {
@@ -59,6 +64,7 @@ type createResponse struct {
 }
 
 type inspectResponse struct {
+	ID    string `json:"Id"`
 	State struct {
 		Status string `json:"Status"`
 		Health struct {
@@ -109,6 +115,23 @@ func newDockerClient() *dockerClient {
 	}
 }
 
+// Start's error wraps one of these when it couldn't connect to Docker.
+var (
+	ErrNoDocker     = errors.New("boxd: can't reach Docker")
+	ErrNoPermission = errors.New("boxd: no permission to use Docker")
+)
+
+// statusError is an error Docker answered with.
+type statusError struct {
+	error
+	status int
+}
+
+func isStatus(err error, status int) bool {
+	e, ok := errors.AsType[statusError](err)
+	return ok && e.status == status
+}
+
 func (d *dockerClient) doRaw(ctx context.Context, method, path, contentType string, body io.Reader) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, d.baseURL+path, body)
 	if err != nil {
@@ -118,13 +141,19 @@ func (d *dockerClient) doRaw(ctx context.Context, method, path, contentType stri
 		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := d.http.Do(req)
+	if e, ok := errors.AsType[*net.OpError](err); ok && e.Op == "dial" {
+		if errors.Is(err, os.ErrPermission) {
+			return nil, fmt.Errorf("%w: %w", ErrNoPermission, err)
+		}
+		return nil, fmt.Errorf("%w: %w", ErrNoDocker, err)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode >= 400 {
 		b, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		return nil, fmt.Errorf("boxd: %s %s -> %d: %s", method, path, resp.StatusCode, b)
+		return nil, statusError{fmt.Errorf("boxd: %s %s -> %d: %s", method, path, resp.StatusCode, b), resp.StatusCode}
 	}
 	return resp, nil
 }
@@ -143,22 +172,48 @@ func (d *dockerClient) do(ctx context.Context, method, path string, body any) (*
 	return d.doRaw(ctx, method, path, ct, r)
 }
 
-func (d *dockerClient) pull(ctx context.Context, image string) error {
-	name, tag, _ := strings.Cut(image, ":")
-	path := "/images/create?fromImage=" + name
-	if tag != "" {
-		path += "&tag=" + tag
+func (d *dockerClient) hasImage(ctx context.Context, image string) bool {
+	resp, err := d.do(ctx, http.MethodGet, "/images/"+image+"/json", nil)
+	if err != nil {
+		return false // if it's not just missing, the pull fails too and says why
 	}
-	resp, err := d.do(ctx, http.MethodPost, path, nil)
+	_ = resp.Body.Close()
+	return true
+}
+
+func (d *dockerClient) pull(ctx context.Context, image string) error {
+	name := image[strings.LastIndex(image, "/")+1:] // the registry before it can have a port
+	if !strings.ContainsAny(name, ":@") {
+		image += ":latest" // without a tag, Docker's API pulls all of them
+	}
+	resp, err := d.do(ctx, http.MethodPost, "/images/create?fromImage="+url.QueryEscape(image), nil)
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.Body.Close()
+	defer resp.Body.Close()
+
+	// Docker answers 200 before it pulls, and sends what goes wrong after that
+	// as a message.
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var msg struct {
+			Error string `json:"error"`
+		}
+		err := dec.Decode(&msg)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if msg.Error != "" {
+			return fmt.Errorf("boxd: pull error: %s", msg.Error)
+		}
+	}
 }
 
-func (d *dockerClient) create(ctx context.Context, platform string, body createBody) (string, error) {
-	resp, err := d.do(ctx, http.MethodPost, "/containers/create?platform="+platform, body)
+func (d *dockerClient) create(ctx context.Context, platform, name string, body createBody) (string, error) {
+	resp, err := d.do(ctx, http.MethodPost, "/containers/create?platform="+platform+"&name="+name, body)
 	if err != nil {
 		return "", err
 	}
@@ -201,6 +256,9 @@ func (d *dockerClient) logs(ctx context.Context, id string) (io.ReadCloser, erro
 
 func (d *dockerClient) build(ctx context.Context, tar io.Reader, dockerfile string, noCache bool, logOutput bool, platform string, t testLogger) (string, error) {
 	path := "/build?dockerfile=" + dockerfile + "&rm=true&platform=" + platform
+	// The label makes it an image of boxd's own, even if you built the same
+	// Dockerfile yourself, so that removing it never removes yours.
+	path += "&labels=" + url.QueryEscape(`{"boxd":""}`)
 	if noCache {
 		path += "&nocache=1"
 	}
@@ -238,7 +296,7 @@ func (d *dockerClient) build(ctx context.Context, tar io.Reader, dockerfile stri
 }
 
 func (d *dockerClient) remove(ctx context.Context, id string) error {
-	resp, err := d.do(ctx, http.MethodDelete, "/containers/"+id+"?force=true", nil)
+	resp, err := d.do(ctx, http.MethodDelete, "/containers/"+id+"?force=true&v=true", nil)
 	if err != nil {
 		return err
 	}
