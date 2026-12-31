@@ -252,7 +252,7 @@ func (d *dockerClient) build(ctx context.Context, tar io.Reader, dockerfile stri
 }
 
 func (d *dockerClient) remove(ctx context.Context, id string) error {
-	resp, err := d.do(ctx, http.MethodDelete, "/containers/"+id+"?force=true", nil)
+	resp, err := d.do(ctx, http.MethodDelete, "/containers/"+id+"?force=true&v=true", nil)
 	if err != nil {
 		return err
 	}
