@@ -16,7 +16,8 @@ import (
 // Both can be used together, they are not mutually exclusive.
 //
 // Container.Inspect and Container.Logs are available for custom implementations.
-// The ctx passed to Wait is cancelled when the test ends.
+// The ctx passed to Wait is the one given to Start. With Run it never ends, so
+// Wait needs its own timeout.
 type WaitStrategy interface {
 	Wait(ctx context.Context, c *Container) error
 }

@@ -36,7 +36,8 @@ func Run(t *testing.T, opts ...Option) *Container {
 
 // Start is Run without a test: the container lives until Remove is called.
 // ctx bounds the start, not the container's life. If Start fails, it leaves
-// nothing behind. The log options have no effect, use Container.Logs instead.
+// nothing behind, except a WithReuse container, which others may be using.
+// The log options have no effect, use Container.Logs instead.
 func Start(ctx context.Context, opts ...Option) (*Container, error) {
 	cfg := &config{}
 	for _, o := range opts {
@@ -51,7 +52,8 @@ type discard struct{}
 func (discard) Log(...any) {}
 
 // start calls started before it waits for readiness, so that the logs of a
-// container that never gets ready are kept. On error it leaves nothing behind.
+// container that never gets ready are kept. On error it leaves nothing behind,
+// except a reused container.
 func start(ctx context.Context, t testLogger, cfg *config, started func(*Container)) (*Container, error) {
 	if cfg.image != "" && cfg.build != nil {
 		return nil, errors.New("boxd: WithImage and WithDockerfile are mutually exclusive")
