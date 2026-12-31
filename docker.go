@@ -180,8 +180,26 @@ func (d *dockerClient) pull(ctx context.Context, image string) error {
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	return resp.Body.Close()
+	defer resp.Body.Close()
+
+	// Docker answers 200 before it pulls, and sends what goes wrong after that
+	// as a message.
+	dec := json.NewDecoder(resp.Body)
+	for {
+		var msg struct {
+			Error string `json:"error"`
+		}
+		err := dec.Decode(&msg)
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if msg.Error != "" {
+			return fmt.Errorf("boxd: pull error: %s", msg.Error)
+		}
+	}
 }
 
 func (d *dockerClient) create(ctx context.Context, platform, name string, body createBody) (string, error) {
