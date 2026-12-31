@@ -75,7 +75,8 @@ func WithInternalLogs() Option {
 // to keep apart containers that are configured the same.
 //
 // The container is called boxd-<hash>. It stays until Remove, which removes it
-// for everyone. Run doesn't accept WithReuse, since it removes its container.
+// for everyone. Run doesn't accept WithReuse, since it removes its container,
+// and WithDockerfile isn't supported with it yet.
 func WithReuse(tag ...string) Option {
 	return func(c *config) { c.reuse, c.reuseTag = true, tag }
 }

@@ -86,7 +86,7 @@ See [`examples/postgres`](examples/postgres) for a full example with `ConnStr()`
 | `WithLogs(mode)`                      | Stream logs. `LogAlways` streams in real time, `LogOnFailure` dumps on test failure.                                         |
 | `WithPlatform(platform)`              | Override the target platform (default: host platform, e.g. `"linux/amd64"`, `"linux/arm64"`).                                |
 | `WithInternalLogs()`                  | Enable boxd's own debug logging (platform, pull, create, ports, wait steps) to `t.Log`.                                      |
-| `WithReuse(tag...)`                   | Reuse the running container started with the same options, and `tag` if given. Only with `Start`.                            |
+| `WithReuse(tag...)`                   | Reuse the running container started with the same options, and `tag` if given. Only with `Start` and `WithImage`.            |
 
 ## Container methods
 

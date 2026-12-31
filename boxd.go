@@ -59,6 +59,13 @@ func start(ctx context.Context, t testLogger, cfg *config, started func(*Contain
 	if cfg.image == "" && cfg.build == nil {
 		return nil, errors.New("boxd: one of WithImage or WithDockerfile is required")
 	}
+	// Not a permanent decision: nobody has needed this yet. Reuse finds a
+	// container by the hash of its options, and processes that build the same
+	// Dockerfile at once get different image IDs, so each would start its own.
+	// To allow it, hash the build context instead of the image ID.
+	if cfg.reuse && cfg.build != nil {
+		return nil, errors.New("boxd: WithReuse needs WithImage: WithDockerfile isn't supported yet")
+	}
 
 	d := newDockerClient()
 
